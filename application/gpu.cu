@@ -173,10 +173,10 @@ int gpuProcessor::reconstructionGPU(reconstruction& rec, const detector& det)
 	gpuDetCPU->nParticles = det.nParticles;
 	gpuDetCPU->nHitsCalo = det.nHitsCalo;
 	gpuDetCPU->mNEventCount = det.mNEventCount;
-	const auto& stream = mInternals->streams[0];
-	CUDACHK(cudaMemcpyAsync(gpuDetGPU, gpuDetCPU, sizeof(*gpuDetCPU), cudaMemcpyHostToDevice, stream));
+	CUDACHK(cudaMemcpy(gpuDetGPU, gpuDetCPU, sizeof(*gpuDetCPU), cudaMemcpyHostToDevice));
 	// Run on GPU in batches of size config.gpuEventsAtOnce on CUDA stream stream
 	for (int i = 0; i < det.mNEventCount; i += configH.gpuEventsAtOnce) {
+		const auto& stream = mInternals->streams[(i / configH.gpuEventsAtOnce) % mInternals->streams.size()];
 		int end = std::min<int>(i + configH.gpuEventsAtOnce, det.mNEventCount);
 		// Compute sizes and offsets for cudaMemcpy
 		int iterationEventOffset = i;
@@ -194,11 +194,11 @@ int gpuProcessor::reconstructionGPU(reconstruction& rec, const detector& det)
 		reconstructionKernelGPU<<<configH.gpuBlocks, configH.gpuThreads, 0, stream>>>(gpuRecGPU, gpuDetGPU, i, end);
 		// Copy data back to host
 		CUDACHK(cudaGetLastError());
-		CUDACHK(cudaMemcpyAsync(rec.mEventInfos + iterationEventOffset, gpuEventInfosRec + iterationEventOffset, iterationNEvents * sizeof(eventInfo), cudaMemcpyDeviceToHost, stream));
-		CUDACHK(cudaMemcpyAsync(rec.mParticles + iterationCaloOffset, gpuParticlesRec + iterationCaloOffset, iterationNCalo * sizeof(particleResponse), cudaMemcpyDeviceToHost, stream));
+		//CUDACHK(cudaMemcpyAsync(rec.mEventInfos + iterationEventOffset, gpuEventInfosRec + iterationEventOffset, iterationNEvents * sizeof(eventInfo), cudaMemcpyDeviceToHost, stream));
+		//CUDACHK(cudaMemcpyAsync(rec.mParticles + iterationCaloOffset, gpuParticlesRec + iterationCaloOffset, iterationNCalo * sizeof(particleResponse), cudaMemcpyDeviceToHost, stream));
 	}
-	CUDACHK(cudaMemcpyAsync(gpuRecCPU, gpuRecGPU, sizeof(*gpuRecCPU), cudaMemcpyDeviceToHost, stream));
-	CUDACHK(cudaStreamSynchronize(stream));
+	CUDACHK(cudaMemcpy(gpuRecCPU, gpuRecGPU, sizeof(*gpuRecCPU), cudaMemcpyDeviceToHost));
+	CUDACHK(cudaDeviceSynchronize());
 	rec.nParticles = gpuRecCPU->nParticles;
 
 	return(0);
