@@ -59,6 +59,7 @@ AddOption(gpuEventsAtOnce, unsigned int, 0, "gpuEventsAtOnce", 0, "GPU Device Nu
 AddOption(gpuDevice, unsigned int, 0, "gpuDevice", 0, "GPU Device Number to use")
 AddOption(gpuThreads, unsigned int, 256, "gpuThreads", 0, "Number of GPU threads per CUDA block")
 AddOption(gpuBlocks, unsigned int, 40, "gpuBlocks", 0, "Number of GPU CUDA blocks")
+AddOption(fractionOnGPU, float, 0.5f, "fractionOnGPU", 0, "Fraction of events processed on GPU")
 
 AddVariable(nParticles, int, 0)
 AddVariableAny(particles[128], particleDef)

@@ -174,17 +174,20 @@ int gpuProcessor::reconstructionGPU(reconstruction& rec, const detector& det)
 	gpuDetCPU->nHitsCalo = det.nHitsCalo;
 	gpuDetCPU->mNEventCount = det.mNEventCount;
 	const auto& stream = mInternals->streams[0];
+	unsigned int nEventsOnGPU = configH.fractionOnGPU * det.mNEventCount;
+	gpuRecCPU->nParticles = 0;
+	CUDACHK(cudaMemcpy(gpuRecGPU, gpuRecCPU, sizeof(*gpuDetCPU), cudaMemcpyHostToDevice));
 	CUDACHK(cudaMemcpyAsync(gpuDetGPU, gpuDetCPU, sizeof(*gpuDetCPU), cudaMemcpyHostToDevice, stream));
 	// Run on GPU in batches of size config.gpuEventsAtOnce on CUDA stream stream
-	for (int i = 0; i < det.mNEventCount; i += configH.gpuEventsAtOnce) {
-		int end = std::min<int>(i + configH.gpuEventsAtOnce, det.mNEventCount);
+	for (int i = 0; i < nEventsOnGPU; i += configH.gpuEventsAtOnce) {
+		int end = std::min<int>(i + configH.gpuEventsAtOnce, nEventsOnGPU);
 		// Compute sizes and offsets for cudaMemcpy
 		int iterationEventOffset = i;
 		int iterationNEvents = end - i;
 		int iterationParticleOffset = det.mEventInfos[i].mFirstParticle;
-		int iterationNParticles = (end == det.mNEventCount ? det.nParticles : det.mEventInfos[i + configH.gpuEventsAtOnce].mFirstParticle) - iterationParticleOffset;
+		int iterationNParticles = (end == nEventsOnGPU ? det.nParticles : det.mEventInfos[i + configH.gpuEventsAtOnce].mFirstParticle) - iterationParticleOffset;
 		int iterationCaloOffset = det.mEventInfosCalo[i].mFirstParticle;
-		int iterationNCalo = (end == det.mNEventCount ? det.nHitsCalo : det.mEventInfosCalo[i + configH.gpuEventsAtOnce].mFirstParticle) - iterationCaloOffset;
+		int iterationNCalo = (end == nEventsOnGPU ? det.nHitsCalo : det.mEventInfosCalo[i + configH.gpuEventsAtOnce].mFirstParticle) - iterationCaloOffset;
 		// Copy data to GPU
 		CUDACHK(cudaMemcpyAsync(gpuEventInfosDet + iterationEventOffset, det.mEventInfos + iterationEventOffset, iterationNEvents * sizeof(eventInfo), cudaMemcpyHostToDevice, stream));
 		CUDACHK(cudaMemcpyAsync(gpuEventInfosDetCalo + iterationEventOffset, det.mEventInfosCalo + iterationEventOffset, iterationNEvents * sizeof(eventInfo), cudaMemcpyHostToDevice, stream));
@@ -199,7 +202,8 @@ int gpuProcessor::reconstructionGPU(reconstruction& rec, const detector& det)
 	}
 	CUDACHK(cudaMemcpyAsync(gpuRecCPU, gpuRecGPU, sizeof(*gpuRecCPU), cudaMemcpyDeviceToHost, stream));
 	CUDACHK(cudaStreamSynchronize(stream));
-	rec.nParticles = gpuRecCPU->nParticles;
+	printf("In GPU Iteration %d\n", gpuRecCPU->nParticles);
+	reinterpret_cast<std::atomic<unsigned int>&>(rec.nParticles).fetch_add(gpuRecCPU->nParticles);
 
 	return(0);
 }

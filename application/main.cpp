@@ -40,7 +40,10 @@ int setup(int argc, char** argv)
 	}
 
 	setupCheckAvail(config.runOnGPU, kGPUAvail, "Cannot run on GPU because CUDA support is disabled");
-	setupCheckAvail(config.nThreads, !config.runOnGPU, "Cannot use multiple threads if reconstructing on GPU", 1);
+	if (config.multiProcess || config.runOnGPU == 0 || config.nThreads < 2) {
+		printf("Need GPU + multiple threads + no multi-processing\n");
+		exit(1);
+	}
 
 	if (readSimulationFile()) return 1;
 

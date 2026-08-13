@@ -326,7 +326,7 @@ int reconstruction::reconstruct(const detector& __restrict det)
 			mNEventCount = det.mNEventCount;
 			mParticlesMC = det.mParticlesMC;
 			mEventInfosMC = det.mEventInfosMC;
-			if (gpu)
+			if (myId == 0)
 			{
 				if (gpu->reconstructionGPU(*this, det)) {
 					exit(1);
@@ -334,9 +334,11 @@ int reconstruction::reconstruct(const detector& __restrict det)
 			}
 			else
 			{
-				unsigned int eventsPerWorker = (det.mNEventCount + config.nThreads - 1) / config.nThreads;
-				unsigned int myStart = myId * eventsPerWorker;
-				unsigned int myEnd = std::min<unsigned int>((myId + 1) * eventsPerWorker, det.mNEventCount);
+				unsigned int firstEventOnCPU = config.fractionOnGPU * det.mNEventCount;
+				unsigned int nEventsOnCPU = det.mNEventCount - firstEventOnCPU;
+				unsigned int eventsPerWorker = (nEventsOnCPU + config.nThreads - 2) / (config.nThreads - 1);
+				unsigned int myStart = firstEventOnCPU + (myId - 1) * eventsPerWorker;
+				unsigned int myEnd = std::min<unsigned int>(firstEventOnCPU + myId * eventsPerWorker, det.mNEventCount);
 				for (unsigned int i = myStart;i < myEnd;i++)
 				{
 					if (reconstruct(&det.mHitsTracker[det.mEventInfos[i].mFirstParticle], det.mEventInfos[i].mNParticles, &det.mHitsCalo[det.mEventInfosCalo[i].mFirstParticle], det.mEventInfosCalo[i].mNParticles, det.mEventInfos[i], det.mEventInfosCalo[i], mEventInfos[i])) exit(1);
@@ -349,23 +351,6 @@ int reconstruction::reconstruct(const detector& __restrict det)
 	HighResTimer timer;
 	timer.Start();
 
-	int processId = 0;
-	std::vector<pid_t> processPIDs;
-	if (config.nThreads && config.multiProcess) { // Start nThreads - 1 additional processes, if config.multiProcess set
-		for (int i = 0; i < config.nThreads - 1; i++) {
-			pid_t pid = fork();
-			if (pid < 0) {
-				printf("Error creating process!\n");
-				exit(1);
-			} else if (pid == 0) {
-				processId = i + 1;
-				break;
-			} else {
-				processPIDs.emplace_back(pid);
-			}
-		}
-	}
-
 	std::vector<std::thread> threadWorkers;
 	if (config.nThreads > 1 && !config.multiProcess) { // Start nThreads - 1 additional threads, if config.multiProcess is not set
 		threadWorkers.resize(config.nThreads - 1);
@@ -373,26 +358,15 @@ int reconstruction::reconstruct(const detector& __restrict det)
 			threadWorkers[i] = std::thread(reconstruct_lambda, i + 1); // All newly started threads execute the reconstruct_lambda
 		}
 	}
-	reconstruct_lambda(processId); // The main thread / process, and also all additional processes in case of config.multiProcess, execute the reconstruct_lambda
+	reconstruct_lambda(0); // The main thread / process, and also all additional processes in case of config.multiProcess, execute the reconstruct_lambda
 	if (config.nThreads > 1 && !config.multiProcess) { // Wait for threads to finish
 		for (int i = 0; i < config.nThreads - 1; i++) {
 			threadWorkers[i].join();
 		}
 		threadWorkers.clear();
 	}
-	if (config.nThreads > 1 && config.multiProcess) { // Wait for processes to finish
-		for (int i = 0; i < config.nThreads - 1; i++) {
-		    int status;
-        	waitpid(processPIDs[i], &status, 0);
-		}
-		processPIDs.clear();
-	}
 
-	if (processId == 0) {
-	  printf("Pure reconstruction time: %f seconds\n", timer.GetCurrentElapsedTime());
-	} else {
-	  exit(0);
-	}
+	printf("Pure reconstruction time: %f seconds\n", timer.GetCurrentElapsedTime());
 
 	return(0);
 }
