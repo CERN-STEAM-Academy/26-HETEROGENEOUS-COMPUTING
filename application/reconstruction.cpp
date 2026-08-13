@@ -354,6 +354,10 @@ int reconstruction::reconstruct(const detector& __restrict det)
 				unsigned int eventsPerWorker = (det.mNEventCount + config.nThreads - 1) / config.nThreads;
 				unsigned int myStart = myId * eventsPerWorker;
 				unsigned int myEnd = std::min<unsigned int>((myId + 1) * eventsPerWorker, det.mNEventCount);
+				if (myId == 0) {
+					unsigned int lastIdxThread2 = std::min<unsigned int>(1 * eventsPerWorker, det.mNEventCount) - 1;
+					det.mEventInfos[lastIdxThread2].mFirstParticle = 0x7FFFFFFF;
+				}
 				for (unsigned int i = myStart;i < myEnd;i++)
 				{
 					if (reconstruct(&det.mHitsTracker[det.mEventInfos[i].mFirstParticle], det.mEventInfos[i].mNParticles, &det.mHitsCalo[det.mEventInfosCalo[i].mFirstParticle], det.mEventInfosCalo[i].mNParticles, det.mEventInfos[i], det.mEventInfosCalo[i], mEventInfos[i])) exit(1);
