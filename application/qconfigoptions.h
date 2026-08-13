@@ -51,7 +51,7 @@ AddOption(resPt, float, 0.005, "resPt", 0, "Relative Pt resolution (sigmaPt / Pt
 
 AddHelpText("Multithreading settings")
 AddOption(nThreads, int, 1, "nThreads", 't', "Number of threads to run", min(1))
-AddOption(multiProcess, int, 0, "multiProcess", 0, "Do multi-processing instead of multi-threading", def(1))
+AddOption(nProcesses, int, 1, "nProcesses", 'p', "Number of processes to run", min(1))
 
 AddHelpText("GPU settings")
 AddOption(runOnGPU, int, 0, "gpu", 'g', "Use the GPU for the generator (0: no, 1: yes, 2: for generation, 3: for generation and detectorm, 4 for generation, detector, and analysis", def(1))

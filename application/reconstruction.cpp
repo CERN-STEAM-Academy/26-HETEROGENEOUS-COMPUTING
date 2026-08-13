@@ -321,7 +321,7 @@ int reconstruction::reconstruct(const detector& __restrict det)
 	auto reconstruct_lambda = [this, &det](int myId) {
 		for (int repeat = 0; repeat < config.nBenchmarkRepeat; repeat++) {
 			if (myId == 0) {
-			printf("Running reconstruction (run %d)\n", repeat);
+				printf("Running reconstruction (run %d)\n", repeat);
 			}
 			mNEventCount = det.mNEventCount;
 			mParticlesMC = det.mParticlesMC;
@@ -334,7 +334,7 @@ int reconstruction::reconstruct(const detector& __restrict det)
 			}
 			else
 			{
-				unsigned int eventsPerWorker = (det.mNEventCount + config.nThreads - 1) / config.nThreads;
+				unsigned int eventsPerWorker = (det.mNEventCount + (config.nThreads * config.nProcesses) - 1) / (config.nThreads * config.nProcesses);
 				unsigned int myStart = myId * eventsPerWorker;
 				unsigned int myEnd = std::min<unsigned int>((myId + 1) * eventsPerWorker, det.mNEventCount);
 				for (unsigned int i = myStart;i < myEnd;i++)
@@ -351,8 +351,8 @@ int reconstruction::reconstruct(const detector& __restrict det)
 
 	int processId = 0;
 	std::vector<pid_t> processPIDs;
-	if (config.nThreads && config.multiProcess) { // Start nThreads - 1 additional processes, if config.multiProcess set
-		for (int i = 0; i < config.nThreads - 1; i++) {
+	if (config.nProcesses > 1) { // Start nProcesses - 1 additional processes
+		for (int i = 0; i < config.nProcesses - 1; i++) {
 			pid_t pid = fork();
 			if (pid < 0) {
 				printf("Error creating process!\n");
@@ -367,21 +367,21 @@ int reconstruction::reconstruct(const detector& __restrict det)
 	}
 
 	std::vector<std::thread> threadWorkers;
-	if (config.nThreads > 1 && !config.multiProcess) { // Start nThreads - 1 additional threads, if config.multiProcess is not set
+	if (config.nThreads > 1) { // Start nThreads - 1 additional threads
 		threadWorkers.resize(config.nThreads - 1);
 		for (int i = 0; i < config.nThreads - 1; i++) {
-			threadWorkers[i] = std::thread(reconstruct_lambda, i + 1); // All newly started threads execute the reconstruct_lambda
+			threadWorkers[i] = std::thread(reconstruct_lambda, (processId * config.nThreads) + i + 1); // All newly started threads execute the reconstruct_lambda
 		}
 	}
-	reconstruct_lambda(processId); // The main thread / process, and also all additional processes in case of config.multiProcess, execute the reconstruct_lambda
-	if (config.nThreads > 1 && !config.multiProcess) { // Wait for threads to finish
+	reconstruct_lambda(processId * config.nThreads); // The main thread / process, and also all additional processes in case of config.multiProcess, execute the reconstruct_lambda
+	if (config.nThreads > 1) { // Wait for threads to finish
 		for (int i = 0; i < config.nThreads - 1; i++) {
 			threadWorkers[i].join();
 		}
 		threadWorkers.clear();
 	}
-	if (config.nThreads > 1 && config.multiProcess) { // Wait for processes to finish
-		for (int i = 0; i < config.nThreads - 1; i++) {
+	if (config.nProcesses > 1) { // Wait for processes to finish
+		for (int i = 0; i < config.nProcesses - 1; i++) {
 		    int status;
         	waitpid(processPIDs[i], &status, 0);
 		}
